@@ -1,0 +1,42 @@
+name: deploy
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+  packages: write
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: api
+          push: true
+          tags: ${{ env.IMAGE }}/api:${{ github.sha }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: web
+          push: true
+          tags: ${{ env.IMAGE }}/web:${{ github.sha }}
+      - name: Déployer sur le cluster
+        env:
+          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          SHA: ${{ github.sha }}
+        run: |
+          install -m 600 /dev/null cle
+          echo "$KEY" > cle
+          ssh -i cle -o StrictHostKeyChecking=accept-new ops@$HOST "
+            sudo kubectl -n cockpit set image deploy/api api=$IMAGE/api:$SHA &&
+            sudo kubectl -n cockpit set image deploy/web web=$IMAGE/web:$SHA &&
+            sudo kubectl -n cockpit rollout status deploy/api --timeout=180s &&
+            sudo kubectl -n cockpit rollout status deploy/web --timeout=120s"
