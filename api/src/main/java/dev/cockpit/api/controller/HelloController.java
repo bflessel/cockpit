@@ -13,6 +13,6 @@ class HelloController {
 
     @GetMapping("/hello")
     Hello hello() {
-        return new Hello("Le cockpit est en ligne", Instant.now());
+        return new Hello("LJe deteste tout ", Instant.now());
     }
 }
