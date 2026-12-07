@@ -1,9 +1,22 @@
-server:
-  shutdown: graceful
 spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/cockpit
+    username: cockpit
+    password: cockpit
+  kafka:
+    bootstrap-servers: localhost:9092
+    consumer:
+      group-id: cockpit
+      auto-offset-reset: earliest
   threads:
     virtual:
       enabled: true
+server:
+  servlet:
+    session:
+      cookie:
+        same-site: strict
+  shutdown: graceful
 management:
   endpoints:
     web:
@@ -13,3 +26,11 @@ management:
     health:
       probes:
         enabled: true
+cockpit:
+  users:
+    - username: toi
+      password-hash: "$2y$10$rB67.ri4Zfqc43337/Qj/OD1LLSvY8xC4wZw0.Pal6l/4EQ2f22BC"
+      display-name: Toi
+    - username: elle
+      password-hash: "$2y$10$CiV/5h2VVcz3UDu0YVcPQ.EVdqppkBQjovBtmovzlKEJzz3U.PJZK"
+      display-name: Elle

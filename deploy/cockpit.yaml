@@ -17,6 +17,14 @@ spec:
         - name: api
           image: ghcr.io/bflessel/cockpit/api:0.1
           ports: [{ containerPort: 8080 }]
+          env:
+            - { name: SPRING_DATASOURCE_URL, value: "jdbc:postgresql://postgres:5432/cockpit" }
+            - { name: SPRING_DATASOURCE_USERNAME, value: cockpit }
+            - name: SPRING_DATASOURCE_PASSWORD
+              valueFrom: { secretKeyRef: { name: postgres, key: POSTGRES_PASSWORD } }
+            - { name: SPRING_KAFKA_BOOTSTRAP_SERVERS, value: "kafka:9092" }
+          envFrom:
+            - secretRef: { name: cockpit-users }
           resources:
             requests: { cpu: 200m, memory: 512Mi }
             limits: { memory: 512Mi }

@@ -1,0 +1,11 @@
+package dev.cockpit.api.security;
+
+import org.springframework.boot.context.properties.ConfigurationProperties;
+
+import java.util.List;
+
+@ConfigurationProperties("cockpit")
+public record CockpitProperties(List<Person> users) {
+
+    public record Person(String username, String passwordHash, String displayName) {}
+}
