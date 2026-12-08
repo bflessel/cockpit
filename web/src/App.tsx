@@ -1,4 +1,5 @@
 import {type FormEvent, useEffect, useState } from "react";
+import Week from "./Week";
 
 type Me = { username: string; people: string[] };
 type Task = { id: string; title: string; assignee: string | null; done: boolean };
@@ -12,7 +13,12 @@ export default function App() {
 
     if (me === undefined) return <p>Chargement…</p>;
     if (me === null) return <Login onDone={loadMe} />;
-    return <Tasks me={me} />;
+    return (
+        <>
+            <Week />
+            <Tasks me={me} />
+        </>
+    );;
 }
 
 function Login({ onDone }: { onDone: () => void }) {

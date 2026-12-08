@@ -25,6 +25,7 @@ spec:
             - { name: SPRING_KAFKA_BOOTSTRAP_SERVERS, value: "kafka:9092" }
           envFrom:
             - secretRef: { name: cockpit-users }
+            - secretRef: { name: cockpit-calendars }
           resources:
             requests: { cpu: 200m, memory: 512Mi }
             limits: { memory: 512Mi }
