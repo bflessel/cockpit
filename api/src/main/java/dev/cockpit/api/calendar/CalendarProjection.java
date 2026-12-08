@@ -1,6 +1,7 @@
 package dev.cockpit.api.calendar;
 
 import dev.cockpit.api.live.LiveHub;
+import dev.cockpit.api.planning.ConflictService;
 import dev.cockpit.api.tasks.InvalidEventException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.kafka.annotation.KafkaListener;
@@ -16,14 +17,16 @@ public class CalendarProjection {
     private final TransactionTemplate transaction;
     private final LiveHub live;
     private final JsonMapper json;
+    private final ConflictService conflicts;
 
     public CalendarProjection(JdbcClient jdbc, CalendarStore store, TransactionTemplate transaction,
-                              LiveHub live, JsonMapper json) {
+                              LiveHub live, JsonMapper json, ConflictService conflicts) {
         this.jdbc = jdbc;
         this.store = store;
         this.transaction = transaction;
         this.live = live;
         this.json = json;
+        this.conflicts = conflicts;
     }
 
     @KafkaListener(id = "calendar-projection", topics = CalendarEvent.TOPIC)
@@ -43,6 +46,8 @@ public class CalendarProjection {
                     .param("id", event.eventId()).update();
             if (inserted == 0) return false;
             store.upsert(event);
+            conflicts.refresh(event.start().atZone(java.time.ZoneId.of("Europe/Paris")).toLocalDate());
+
             return true;
         }));
         if (applied) live.broadcast("week");

@@ -25,7 +25,9 @@ class KafkaConfig {
     KafkaAdmin.NewTopics topics() {
         return new KafkaAdmin.NewTopics(
                 topic(TaskEvent.TOPIC), topic(TaskEvent.TOPIC + ".dlt"),
-                topic(CalendarEvent.TOPIC), topic(CalendarEvent.TOPIC + ".dlt"));
+                topic(CalendarEvent.TOPIC), topic(CalendarEvent.TOPIC + ".dlt"),
+                topic("cockpit.planning"), topic("cockpit.planning.dlt"),
+                topic("cockpit.reminders"), topic("cockpit.reminders.dlt"));
     }
 
     @Bean
