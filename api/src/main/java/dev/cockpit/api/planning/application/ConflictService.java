@@ -1,9 +1,9 @@
 package dev.cockpit.api.planning.application;
 
+import dev.cockpit.api.calendar.adapter.out.jdbc.CalendarStore;
 import dev.cockpit.api.planning.adapter.in.web.PlanningController;
 import dev.cockpit.api.planning.domain.Conflicts;
-
-import dev.cockpit.api.calendar.adapter.out.jdbc.CalendarStore;
+import dev.cockpit.api.planning.domain.Slots;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -64,5 +64,18 @@ public class ConflictService {
                 .query((rs, n) -> new Row(rs.getObject("day", LocalDate.class), rs.getString("rule"), rs.getString("message"),
                         rs.getTimestamp("starts_at").toInstant(), rs.getTimestamp("ends_at").toInstant()))
                 .list();
+    }
+
+    /** Toutes les plages occupées des deux personnes : indisponibilités et rendez-vous d'agenda. */
+    @Transactional(readOnly = true)
+    public List<Slots.Interval> busy(Instant from, Instant to) {
+        List<Slots.Interval> busy = new ArrayList<>(jdbc.sql("""
+                select starts_at, ends_at from unavailability where starts_at < :to and ends_at > :from
+                """)
+                .param("from", Timestamp.from(from)).param("to", Timestamp.from(to))
+                .query((rs, n) -> new Slots.Interval(rs.getTimestamp("starts_at").toInstant(), rs.getTimestamp("ends_at").toInstant()))
+                .list());
+        calendar.between(from, to).forEach(e -> busy.add(new Slots.Interval(e.start(), e.end())));
+        return busy;
     }
 }

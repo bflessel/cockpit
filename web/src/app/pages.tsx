@@ -5,6 +5,7 @@ import Planning from "../planning";
 import Tasks from "../tasks";
 import Week from "../week";
 import Capture from "../capture/capture.tsx";
+import Ask from "../capture/ask.tsx";
 
 
 export type Page = { id: string; label: string; icon: string; render: (me: Me) => ReactNode };
@@ -16,4 +17,6 @@ export const PAGES: Page[] = [
     { id: "planning", label: "Planning", icon: "🧭", render: () => <Planning /> },
     { id: "activite", label: "Quoi de neuf", icon: "🔔", render: () => <Activity /> },
     { id: "saisie", label: "Saisie", icon: "✍️", render: () => <Capture /> },
+    { id: "question", label: "Question", icon: "💬", render: () => <Ask /> },
+
 ];
