@@ -12,9 +12,16 @@ spring:
     password: cockpit
   kafka:
     bootstrap-servers: localhost:9092
+    admin:
+      # Applique aussi la configuration (rétention…) aux topics qui existent déjà, pas seulement aux nouveaux.
+      modify-topic-configs: true
     consumer:
       group-id: cockpit
       auto-offset-reset: earliest
+  session:
+    timeout: 30d
+    jdbc:
+      initialize-schema: never      # la table est créée par Flyway (V5__sessions.sql)
   threads:
     virtual:
       enabled: true
@@ -23,6 +30,7 @@ server:
     session:
       cookie:
         same-site: strict
+        max-age: 30d                # rester connecté sur le téléphone, sans ressaisir le mot de passe
   shutdown: graceful
 management:
   endpoints:
@@ -33,14 +41,9 @@ management:
     health:
       probes:
         enabled: true
+# Les comptes ne sont pas ici : en production ils viennent du secret Kubernetes « cockpit-users »
+# (COCKPIT_USERS_0_USERNAME, COCKPIT_USERS_0_PASSWORDHASH…), en local du profil « dev ».
 cockpit:
-  users:
-    - username: toi
-      password-hash: "$2y$10$rB67.ri4Zfqc43337/Qj/OD1LLSvY8xC4wZw0.Pal6l/4EQ2f22BC"
-      display-name: Toi
-    - username: elle
-      password-hash: "$2y$10$CiV/5h2VVcz3UDu0YVcPQ.EVdqppkBQjovBtmovzlKEJzz3U.PJZK"
-      display-name: Elle
   ai:
-     enabled: true
-     daily-limit: 50
+    enabled: true
+    daily-limit: 50

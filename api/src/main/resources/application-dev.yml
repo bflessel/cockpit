@@ -1,0 +1,9 @@
+# Profil de développement : SPRING_PROFILES_ACTIVE=dev. Deux comptes, mot de passe « cockpit ».
+cockpit:
+  users:
+    - username: toi
+      password-hash: "$2a$10$wN7sNR5bXoOe1BPxsAt4t.Zbsbm4VLbvgxv.2MIWWQG1.IGlIqroq"
+      display-name: Toi
+    - username: elle
+      password-hash: "$2a$10$wN7sNR5bXoOe1BPxsAt4t.Zbsbm4VLbvgxv.2MIWWQG1.IGlIqroq"
+      display-name: Elle

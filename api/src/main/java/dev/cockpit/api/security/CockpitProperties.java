@@ -12,6 +12,10 @@ public record CockpitProperties(List<Person> users, List<Feed> calendars) {
     /** Un agenda à importer : son propriétaire et son lien d'abonnement secret. */
     public record Feed(String owner, String url) {}
 
+    public List<Person> users() {
+        return users == null ? List.of() : users;
+    }
+
     public List<Feed> calendars() {
         return calendars == null ? List.of() : calendars;
     }
