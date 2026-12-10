@@ -1,5 +1,7 @@
 package dev.cockpit.api.tasks;
 
+import dev.cockpit.api.tasks.application.TaskCommands;
+import dev.cockpit.api.tasks.domain.TaskEvent;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;

@@ -1,4 +1,11 @@
 spring:
+  ai:
+    anthropic:
+      api-key: ${ANTHROPIC_API_KEY:}
+      chat:
+        options:
+          model: claude-haiku-5-5
+          max-tokens: 500
   datasource:
     url: jdbc:postgresql://localhost:5432/cockpit
     username: cockpit
@@ -34,3 +41,6 @@ cockpit:
     - username: elle
       password-hash: "$2y$10$CiV/5h2VVcz3UDu0YVcPQ.EVdqppkBQjovBtmovzlKEJzz3U.PJZK"
       display-name: Elle
+  ai:
+     enabled: true
+     daily-limit: 50

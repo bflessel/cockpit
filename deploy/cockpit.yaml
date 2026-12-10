@@ -26,6 +26,7 @@ spec:
           envFrom:
             - secretRef: { name: cockpit-users }
             - secretRef: { name: cockpit-calendars }
+            - secretRef: { name: cockpit-ai }
           resources:
             requests: { cpu: 200m, memory: 512Mi }
             limits: { memory: 512Mi }

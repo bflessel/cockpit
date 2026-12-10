@@ -1,5 +1,10 @@
 package dev.cockpit.api.calendar;
 
+import dev.cockpit.api.calendar.adapter.out.http.FeedFetcher;
+import dev.cockpit.api.calendar.adapter.out.jdbc.CalendarStore;
+import dev.cockpit.api.calendar.application.CalendarImporter;
+import dev.cockpit.api.calendar.domain.CalendarEvent;
+import dev.cockpit.api.calendar.domain.IcsParser;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.common.serialization.StringDeserializer;

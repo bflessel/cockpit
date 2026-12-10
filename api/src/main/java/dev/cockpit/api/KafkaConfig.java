@@ -1,8 +1,8 @@
 package dev.cockpit.api;
 
-import dev.cockpit.api.calendar.CalendarEvent;
-import dev.cockpit.api.tasks.InvalidEventException;
-import dev.cockpit.api.tasks.TaskEvent;
+import dev.cockpit.api.calendar.domain.CalendarEvent;
+import dev.cockpit.api.tasks.domain.InvalidEventException;
+import dev.cockpit.api.tasks.domain.TaskEvent;
 import org.apache.kafka.clients.admin.NewTopic;
 import org.apache.kafka.common.TopicPartition;
 import org.springframework.context.annotation.Bean;
