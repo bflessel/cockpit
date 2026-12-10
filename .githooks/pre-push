@@ -1,0 +1,163 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+readonly NULL_SHA=0000000000000000000000000000000000000000
+
+repository_root=$(git rev-parse --show-toplevel) || exit 1
+cd "$repository_root" || exit 1
+
+if [ -t 1 ]; then
+    BOLD=$'\e[1m'; GREEN=$'\e[32m'; RED=$'\e[31m'; YELLOW=$'\e[33m'; RESET=$'\e[0m'
+else
+    BOLD=; GREEN=; RED=; YELLOW=; RESET=
+fi
+
+say()     { printf '%s[pre-push]%s %s\n' "$BOLD" "$RESET" "$*"; }
+warn()    { printf '%s[pre-push]%s %s%s%s\n' "$BOLD" "$RESET" "$YELLOW" "$*" "$RESET"; }
+shout()   { printf '%s[pre-push]%s %s%s%s\n' "$BOLD" "$RESET" "$RED" "$*" "$RESET"; }
+applaud() { printf '%s[pre-push]%s %s%s%s\n' "$BOLD" "$RESET" "$GREEN" "$*" "$RESET"; }
+
+verify_everything=${COCKPIT_HOOK_ALL:-0}
+pushed_files=""
+
+find_main_reference() {
+    local candidate
+    for candidate in origin/main main; do
+        if git rev-parse --verify -q "$candidate^{commit}" >/dev/null; then
+            echo "$candidate"
+            return 0
+        fi
+    done
+    return 1
+}
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+    [ -z "${local_ref:-}" ] && continue
+
+    if [ "$local_sha" = "$NULL_SHA" ]; then
+        say "Deleting $remote_ref: nothing to verify."
+        continue
+    fi
+
+    if [ "$remote_sha" = "$NULL_SHA" ]; then
+        if main_reference=$(find_main_reference) && comparison_base=$(git merge-base "$main_reference" "$local_sha" 2>/dev/null); then
+            say "New branch $remote_ref: comparing with $main_reference (merge-base ${comparison_base:0:7})."
+        else
+            warn "New branch $remote_ref and no main branch known locally: running full verification."
+            verify_everything=1
+            continue
+        fi
+    elif git cat-file -e "$remote_sha^{commit}" 2>/dev/null; then
+        comparison_base=$remote_sha
+    else
+        warn "The remote has commits unknown locally (try git fetch): running full verification."
+        verify_everything=1
+        continue
+    fi
+
+    if ! changed_files=$(git diff --name-only "$comparison_base" "$local_sha" --); then
+        warn "Could not compute the diff for $remote_ref: running full verification."
+        verify_everything=1
+        continue
+    fi
+    pushed_files+="$changed_files"$'\n'
+done
+
+verify_api=0
+verify_web=0
+lockfile_changed=0
+
+if [ "$verify_everything" = 1 ]; then
+    verify_api=1
+    verify_web=1
+else
+    while IFS= read -r file; do
+        [ -z "$file" ] && continue
+        case "$file" in
+            *.md | deploy/* | .github/*) ;;
+            web/package-lock.json) verify_web=1; lockfile_changed=1 ;;
+            api/*) verify_api=1 ;;
+            web/*) verify_web=1 ;;
+            *)
+                say "File outside api/ and web/ ($file): running full verification."
+                verify_api=1
+                verify_web=1
+                ;;
+        esac
+    done <<< "$pushed_files"
+fi
+
+if [ "$verify_api" = 0 ] && [ "$verify_web" = 0 ]; then
+    say "Nothing to verify (no change under api/ or web/)."
+    exit 0
+fi
+
+if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+    warn "Uncommitted changes are present: they are part of what gets verified."
+fi
+
+step_results=()
+any_step_failed=0
+verification_started_at=$SECONDS
+
+run_step() {
+    local label=$1 directory=$2
+    shift 2
+    local step_started_at=$SECONDS
+    say "> $label"
+    if (cd "$repository_root/$directory" && "$@"); then
+        step_results+=("${GREEN}PASS${RESET} $label ($((SECONDS - step_started_at)) s)")
+    else
+        step_results+=("${RED}FAIL${RESET} $label ($((SECONDS - step_started_at)) s)")
+        any_step_failed=1
+    fi
+}
+
+docker_is_reachable() {
+    if command -v docker >/dev/null 2>&1; then
+        docker info >/dev/null 2>&1
+    else
+        [ -n "${DOCKER_HOST:-}" ] || [ -S /var/run/docker.sock ]
+    fi
+}
+
+web_dependencies_are_stale() {
+    [ "$lockfile_changed" = 1 ] || [ web/package-lock.json -nt web/node_modules/.package-lock.json ]
+}
+
+if [ "$verify_api" = 1 ]; then
+    if docker_is_reachable; then
+        run_step "api: ./mvnw -B -q verify (tests with Testcontainers)" api ./mvnw -B -q verify
+    else
+        shout "Docker is not reachable: the api tests need it for Testcontainers."
+        say "Start Docker (Docker Desktop with WSL integration, or 'sudo service docker start') and push again."
+        step_results+=("${RED}FAIL${RESET} api: Docker not reachable, tests not run")
+        any_step_failed=1
+    fi
+fi
+
+if [ "$verify_web" = 1 ]; then
+    if [ ! -d web/node_modules ]; then
+        run_step "web: npm ci (node_modules missing)" web npm ci --no-audit --no-fund
+    elif web_dependencies_are_stale; then
+        run_step "web: npm ci (package-lock.json changed)" web npm ci --no-audit --no-fund
+    fi
+    if [ -d web/node_modules ]; then
+        run_step "web: npm run lint" web npm run --silent lint
+        run_step "web: npx vitest run" web npx --no-install vitest run
+        run_step "web: npm run build" web npm run --silent build
+    fi
+fi
+
+echo
+say "Summary ($((SECONDS - verification_started_at)) s):"
+for result in "${step_results[@]}"; do printf '    %s\n' "$result"; done
+echo
+
+if [ "$any_step_failed" = 1 ]; then
+    shout "Push rejected: at least one verification failed."
+    say "Fix it and push again, or as a last resort: git push --no-verify"
+    exit 1
+fi
+applaud "All green, pushing."
+exit 0
