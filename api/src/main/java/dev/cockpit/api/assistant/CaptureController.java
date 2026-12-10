@@ -1,6 +1,6 @@
 package dev.cockpit.api.assistant;
 
-import dev.cockpit.api.planning.adapter.in.web.PlanningController;
+import dev.cockpit.api.planning.application.PlanningCommands;
 import dev.cockpit.api.security.CockpitProperties;
 import dev.cockpit.api.tasks.application.TaskCommands;
 import jakarta.validation.Valid;
@@ -27,11 +27,11 @@ class CaptureController {
 
     private final CaptureService capture;
     private final TaskCommands tasks;
-    private final PlanningController planning;
+    private final PlanningCommands planning;
     private final CockpitProperties properties;
     private final Clock clock;
 
-    CaptureController(CaptureService capture, TaskCommands tasks, PlanningController planning,
+    CaptureController(CaptureService capture, TaskCommands tasks, PlanningCommands planning,
                       CockpitProperties properties, Clock clock) {
         this.capture = capture;
         this.tasks = tasks;

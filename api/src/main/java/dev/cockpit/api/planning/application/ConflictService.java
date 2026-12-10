@@ -1,7 +1,6 @@
 package dev.cockpit.api.planning.application;
 
 import dev.cockpit.api.calendar.adapter.out.jdbc.CalendarStore;
-import dev.cockpit.api.planning.adapter.in.web.PlanningController;
 import dev.cockpit.api.planning.domain.Conflicts;
 import dev.cockpit.api.planning.domain.Slots;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -30,8 +29,8 @@ public class ConflictService {
     /** Recalcule tous les conflits d'une journée. Rejouable sans effet de bord. */
     @Transactional
     public void refresh(LocalDate day) {
-        Instant from = day.atStartOfDay(PlanningController.ZONE).toInstant();
-        Instant to = day.plusDays(1).atStartOfDay(PlanningController.ZONE).toInstant();
+        Instant from = day.atStartOfDay(PlanningCommands.ZONE).toInstant();
+        Instant to = day.plusDays(1).atStartOfDay(PlanningCommands.ZONE).toInstant();
 
         List<Conflicts.Slot> slots = new ArrayList<>(jdbc.sql("""
                 select person, starts_at, ends_at from unavailability
@@ -57,6 +56,18 @@ public class ConflictService {
         }
     }
 
+    /** Recalcule chaque journée touchée par la plage [start, end[ : un rendez-vous peut passer minuit. */
+    @Transactional
+    public void refresh(Instant start, Instant end) {
+        LocalDate first = start.atZone(PlanningCommands.ZONE).toLocalDate();
+        LocalDate last = end.minusNanos(1).atZone(PlanningCommands.ZONE).toLocalDate();
+        if (last.isBefore(first)) last = first;
+        if (last.isAfter(first.plusDays(31))) last = first.plusDays(31);        // garde-fou : jamais plus d'un mois
+        for (LocalDate day = first; !day.isAfter(last); day = day.plusDays(1)) {
+            refresh(day);
+        }
+    }
+
     @Transactional(readOnly = true)
     public List<Row> between(LocalDate from, LocalDate to) {
         return jdbc.sql("select day, rule, message, starts_at, ends_at from conflicts where day >= :from and day < :to order by starts_at")
@@ -66,7 +77,11 @@ public class ConflictService {
                 .list();
     }
 
-    /** Toutes les plages occupées des deux personnes : indisponibilités et rendez-vous d'agenda. */
+    /**
+     * Toutes les plages occupées des deux personnes : indisponibilités et rendez-vous d'agenda.
+     * Les journées entières (anniversaire, férié, vacances) n'occupent pas un créneau : elles sont ignorées,
+     * comme dans la détection des conflits.
+     */
     @Transactional(readOnly = true)
     public List<Slots.Interval> busy(Instant from, Instant to) {
         List<Slots.Interval> busy = new ArrayList<>(jdbc.sql("""
@@ -75,7 +90,9 @@ public class ConflictService {
                 .param("from", Timestamp.from(from)).param("to", Timestamp.from(to))
                 .query((rs, n) -> new Slots.Interval(rs.getTimestamp("starts_at").toInstant(), rs.getTimestamp("ends_at").toInstant()))
                 .list());
-        calendar.between(from, to).forEach(e -> busy.add(new Slots.Interval(e.start(), e.end())));
+        calendar.between(from, to).stream()
+                .filter(e -> !e.allDay())
+                .forEach(e -> busy.add(new Slots.Interval(e.start(), e.end())));
         return busy;
     }
 }

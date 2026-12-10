@@ -2,6 +2,7 @@ package dev.cockpit.api.calendar.application;
 
 import dev.cockpit.api.calendar.adapter.out.http.FeedFetcher;
 import dev.cockpit.api.calendar.domain.CalendarEvent;
+import dev.cockpit.api.calendar.domain.CalendarFeedSynced;
 import dev.cockpit.api.calendar.domain.IcsParser;
 
 import dev.cockpit.api.security.CockpitProperties;
@@ -15,6 +16,9 @@ import tools.jackson.databind.json.JsonMapper;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 @Component
 public class CalendarImporter {
@@ -45,14 +49,21 @@ public class CalendarImporter {
         Instant to = Instant.now().plus(Duration.ofDays(28));
         for (CockpitProperties.Feed feed : properties.calendars()) {
             try {
-                int published = 0;
-                for (IcsParser.Entry entry : IcsParser.parse(fetcher.fetch(feed.url()), ZONE)) {
-                    if (entry.end().isBefore(from) || entry.start().isAfter(to)) continue;
+                String ics = fetcher.fetch(feed.url());
+                if (!ics.contains("BEGIN:VCALENDAR")) {
+                    // Une page d'erreur servie avec un code 200 ne doit pas vider l'agenda.
+                    throw new IllegalStateException("la réponse n'est pas un agenda");
+                }
+                List<String> uids = new ArrayList<>();
+                for (IcsParser.Entry entry : IcsParser.parse(ics, ZONE, from, to)) {
                     CalendarEvent event = CalendarEvent.of(feed.owner(), entry);
                     kafka.send(CalendarEvent.TOPIC, feed.owner(), json.writeValueAsString(event));
-                    published++;
+                    uids.add(entry.uid());
                 }
-                log.info("Agenda de {} : {} rendez-vous publiés", feed.owner(), published);
+                // Après tous les rendez-vous, et confirmé : la projection peut supprimer ce qui a disparu.
+                kafka.send(CalendarEvent.TOPIC, feed.owner(),
+                        json.writeValueAsString(CalendarFeedSynced.of(feed.owner(), from, to, uids))).get(10, TimeUnit.SECONDS);
+                log.info("Agenda de {} : {} rendez-vous publiés", feed.owner(), uids.size());
             } catch (Exception e) {
                 // Un agenda injoignable ne doit pas empêcher l'import des autres. On réessaiera dans dix minutes.
                 log.warn("Agenda de {} injoignable : {}", feed.owner(), e.getMessage());
