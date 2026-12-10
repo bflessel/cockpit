@@ -1,9 +1,9 @@
 package dev.cockpit.api;
 
 import dev.cockpit.api.calendar.domain.CalendarEvent;
-import dev.cockpit.api.planning.application.Reminders;
 import dev.cockpit.api.planning.domain.PlanningEvent;
-import dev.cockpit.api.tasks.domain.InvalidEventException;
+import dev.cockpit.api.planning.domain.Reminder;
+import dev.cockpit.api.shared.InvalidEventException;
 import dev.cockpit.api.tasks.domain.TaskEvent;
 import org.apache.kafka.clients.admin.NewTopic;
 import org.apache.kafka.common.TopicPartition;
@@ -20,35 +20,37 @@ import org.springframework.kafka.support.ExponentialBackOffWithMaxRetries;
 @Configuration
 class KafkaConfig {
 
+    private static final String DEAD_LETTER_SUFFIX = ".dlt";
+    private static final String KEEP_FOREVER = "-1";
+    private static final int PARTITIONS = 3;
+    private static final int REPLICAS = 1;
+
     private static NewTopic topic(String name) {
-        return TopicBuilder.name(name).partitions(3).replicas(1).build();
+        return TopicBuilder.name(name).partitions(PARTITIONS).replicas(REPLICAS).build();
     }
 
-    /**
-     * Un journal d'événements qui fait foi : on ne l'efface jamais. Sans ça, Kafka supprime au bout de 7 jours
-     * et il devient impossible de reconstruire une projection. Pas de compaction non plus : elle ne garderait
-     * que le dernier événement de chaque tâche, et la création serait perdue.
-     */
-    private static NewTopic eventLog(String name) {
-        return TopicBuilder.name(name).partitions(3).replicas(1)
-                .config(TopicConfig.RETENTION_MS_CONFIG, "-1")
-                .config(TopicConfig.RETENTION_BYTES_CONFIG, "-1")
+    private static NewTopic sourceOfTruthEventLogNeverDeletedNorCompacted(String name) {
+        return TopicBuilder.name(name).partitions(PARTITIONS).replicas(REPLICAS)
+                .config(TopicConfig.RETENTION_MS_CONFIG, KEEP_FOREVER)
+                .config(TopicConfig.RETENTION_BYTES_CONFIG, KEEP_FOREVER)
                 .build();
     }
 
     @Bean
     KafkaAdmin.NewTopics topics() {
         return new KafkaAdmin.NewTopics(
-                eventLog(TaskEvent.TOPIC), eventLog(TaskEvent.TOPIC + ".dlt"),
-                topic(CalendarEvent.TOPIC), topic(CalendarEvent.TOPIC + ".dlt"),
-                eventLog(PlanningEvent.TOPIC), eventLog(PlanningEvent.TOPIC + ".dlt"),
-                topic(Reminders.TOPIC), topic(Reminders.TOPIC + ".dlt"));
+                sourceOfTruthEventLogNeverDeletedNorCompacted(TaskEvent.TOPIC),
+                sourceOfTruthEventLogNeverDeletedNorCompacted(TaskEvent.TOPIC + DEAD_LETTER_SUFFIX),
+                topic(CalendarEvent.TOPIC), topic(CalendarEvent.TOPIC + DEAD_LETTER_SUFFIX),
+                sourceOfTruthEventLogNeverDeletedNorCompacted(PlanningEvent.TOPIC),
+                sourceOfTruthEventLogNeverDeletedNorCompacted(PlanningEvent.TOPIC + DEAD_LETTER_SUFFIX),
+                topic(Reminder.TOPIC), topic(Reminder.TOPIC + DEAD_LETTER_SUFFIX));
     }
 
     @Bean
     DefaultErrorHandler kafkaErrorHandler(KafkaOperations<Object, Object> kafka) {
         var recoverer = new DeadLetterPublishingRecoverer(kafka,
-                (record, exception) -> new TopicPartition(record.topic() + ".dlt", record.partition()));
+                (record, exception) -> new TopicPartition(record.topic() + DEAD_LETTER_SUFFIX, record.partition()));
 
         var backOff = new ExponentialBackOffWithMaxRetries(3);
         backOff.setInitialInterval(200);

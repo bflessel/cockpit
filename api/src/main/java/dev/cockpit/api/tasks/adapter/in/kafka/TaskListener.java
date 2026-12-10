@@ -1,37 +1,24 @@
 package dev.cockpit.api.tasks.adapter.in.kafka;
 
-import dev.cockpit.api.live.LiveHub;
+import dev.cockpit.api.EventPayloadReader;
 import dev.cockpit.api.tasks.application.TaskProjection;
-import dev.cockpit.api.tasks.domain.InvalidEventException;
 import dev.cockpit.api.tasks.domain.TaskEvent;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
-import tools.jackson.databind.json.JsonMapper;
 
 @Component
 class TaskListener {
 
     private final TaskProjection projection;
-    private final LiveHub live;
-    private final JsonMapper json;
+    private final EventPayloadReader reader;
 
-    TaskListener(TaskProjection projection, LiveHub live, JsonMapper json) {
+    TaskListener(TaskProjection projection, EventPayloadReader reader) {
         this.projection = projection;
-        this.live = live;
-        this.json = json;
+        this.reader = reader;
     }
 
-    // L'offset n'est validé qu'après le retour normal de cette méthode.
     @KafkaListener(id = "tasks-projection", topics = TaskEvent.TOPIC)
-    void on(String payload) {
-        TaskEvent event;
-        try {
-            event = json.readValue(payload, TaskEvent.class);
-        } catch (Exception e) {
-            throw new InvalidEventException("Événement illisible", e);
-        }
-        if (projection.apply(event)) {
-            live.broadcast("tasks");             // après le commit : les écrans peuvent recharger
-        }
+    void offsetIsCommittedOnlyAfterNormalReturn(String payload) {
+        projection.applyOnce(reader.readOrRejectWithoutRetry(payload, TaskEvent.class));
     }
 }

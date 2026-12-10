@@ -1,13 +1,13 @@
 package dev.cockpit.api.tasks.application;
 
 import dev.cockpit.api.tasks.application.port.TaskEventPublisher;
+import dev.cockpit.api.tasks.domain.TaskCreated;
 import dev.cockpit.api.tasks.domain.TaskEvent;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
 import java.util.UUID;
 
-/** Cas d'usage : demander un changement. Rien n'est écrit en base ici, on publie un fait. */
 @Service
 public class TaskCommands {
 
@@ -18,12 +18,12 @@ public class TaskCommands {
     }
 
     public UUID create(String title, String assignee, LocalDate dueDate, String actor) {
-        TaskEvent event = TaskEvent.created(title, assignee, dueDate, actor);
-        publisher.publish(event);
+        TaskCreated event = TaskEvent.created(title, assignee, dueDate, actor);
+        publisher.publishAndWaitForAcknowledgement(event);
         return event.taskId();
     }
 
     public void complete(UUID taskId, String actor) {
-        publisher.publish(TaskEvent.completed(taskId, actor));
+        publisher.publishAndWaitForAcknowledgement(TaskEvent.completed(taskId, actor));
     }
 }

@@ -1,8 +1,9 @@
 package dev.cockpit.api.tasks.application;
 
+import dev.cockpit.api.shared.ChangeNotifier;
 import dev.cockpit.api.tasks.application.port.TaskStore;
-import dev.cockpit.api.tasks.domain.InvalidEventException;
 import dev.cockpit.api.tasks.domain.Task;
+import dev.cockpit.api.tasks.domain.TaskCreated;
 import dev.cockpit.api.tasks.domain.TaskEvent;
 import org.junit.jupiter.api.Test;
 
@@ -14,50 +15,47 @@ import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** La règle, sans Kafka ni PostgreSQL : un faux port en mémoire suffit. */
 class TaskProjectionTest {
 
-    /** Un TaskStore de test : il retient ce qu'on lui demande. */
     static class InMemoryTaskStore implements TaskStore {
         final Set<UUID> processed = new HashSet<>();
         final List<UUID> created = new ArrayList<>();
         final List<UUID> completed = new ArrayList<>();
 
-        @Override public boolean markProcessed(UUID eventId) { return processed.add(eventId); }
-        @Override public void create(TaskEvent e) { created.add(e.taskId()); }
+        @Override public boolean markProcessedIfNew(UUID eventId) { return processed.add(eventId); }
+        @Override public void create(TaskCreated e) { created.add(e.taskId()); }
         @Override public void complete(UUID taskId, Instant at) { completed.add(taskId); }
         @Override public List<Task> findAll() { return List.of(); }
     }
 
+    static class RecordingNotifier implements ChangeNotifier {
+        final List<String> topics = new ArrayList<>();
+
+        @Override public void changed(String topic) { topics.add(topic); }
+    }
+
     final InMemoryTaskStore store = new InMemoryTaskStore();
-    final TaskProjection projection = new TaskProjection(store);
+    final RecordingNotifier notifier = new RecordingNotifier();
+    final TaskProjection projection = new TaskProjection(store, notifier);
 
     @Test
-    void un_evenement_recu_deux_fois_n_est_applique_qu_une_fois() {
+    void eventReceivedTwiceIsAppliedOnce() {
         TaskEvent event = TaskEvent.created("Acheter du pain", "toi", null, "toi");
 
-        assertThat(projection.apply(event)).isTrue();
-        assertThat(projection.apply(event)).isFalse();
+        assertThat(projection.applyOnce(event)).isTrue();
+        assertThat(projection.applyOnce(event)).isFalse();
 
         assertThat(store.created).containsExactly(event.taskId());
+        assertThat(notifier.topics).containsExactly("tasks");
     }
 
     @Test
-    void terminer_une_tache_passe_par_le_port() {
+    void completingATaskGoesThroughThePort() {
         UUID taskId = UUID.randomUUID();
 
-        projection.apply(TaskEvent.completed(taskId, "elle"));
+        projection.applyOnce(TaskEvent.completed(taskId, "elle"));
 
         assertThat(store.completed).containsExactly(taskId);
-    }
-
-    @Test
-    void un_type_inconnu_est_refuse() {
-        TaskEvent unknown = new TaskEvent(UUID.randomUUID(), "RENAMED", UUID.randomUUID(),
-            null, null, null, "toi", Instant.now());
-
-        assertThatThrownBy(() -> projection.apply(unknown)).isInstanceOf(InvalidEventException.class);
     }
 }

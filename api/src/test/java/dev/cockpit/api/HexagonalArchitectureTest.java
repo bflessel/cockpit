@@ -5,44 +5,64 @@ import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.junit.AnalyzeClasses;
 import com.tngtech.archunit.junit.ArchTest;
 
+import java.util.Arrays;
+
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
-/** Le verrou : les dépendances vont vers l'intérieur. */
 @AnalyzeClasses(packages = "dev.cockpit.api", importOptions = ImportOption.DoNotIncludeTests.class)
 class HexagonalArchitectureTest {
 
-    // Ajoute un domaine ici quand il est découplé : "calendar", "planning", "activity", "assistant".
-    private static final String[] DONE = { "tasks" };
+    private static final String[] DOMAINS = { "tasks", "calendar", "planning", "activity", "assistant" };
+    private static final String SHARED = "dev.cockpit.api.shared..";
+    private static final String LIVE = "dev.cockpit.api.live..";
+    private static final String SECURITY = "dev.cockpit.api.security..";
+    private static final String[] JSON_LIBRARIES = { "tools.jackson..", "com.fasterxml.jackson.." };
 
     private static String base(String domain) {
         return "dev.cockpit.api." + domain;
     }
 
+    private static String[] concat(String[] first, String... second) {
+        String[] all = Arrays.copyOf(first, first.length + second.length);
+        System.arraycopy(second, 0, all, first.length, second.length);
+        return all;
+    }
+
     @ArchTest
-    static void le_domaine_ne_connait_aucune_technique(JavaClasses classes) {
-        for (String d : DONE) {
+    static void domainKnowsNoFrameworkNorOuterLayer(JavaClasses classes) {
+        for (String d : DOMAINS) {
             noClasses().that().resideInAPackage(base(d) + ".domain..")
-                .should().dependOnClassesThat().resideInAnyPackage(
-                    "org.springframework..", "org.apache.kafka..", "jakarta..", "tools.jackson..",
-                    base(d) + ".application..", base(d) + ".adapter..")
+                .should().dependOnClassesThat().resideInAnyPackage(concat(JSON_LIBRARIES,
+                    "org.springframework..", "org.apache.kafka..", "jakarta..",
+                    "dev.cockpit.api..application..", "dev.cockpit.api..adapter..", LIVE, SECURITY))
                 .check(classes);
         }
     }
 
     @ArchTest
-    static void l_application_ne_connait_ni_les_adaptateurs_ni_les_outils(JavaClasses classes) {
-        for (String d : DONE) {
+    static void applicationKnowsNeitherAdaptersNorTechnicalTools(JavaClasses classes) {
+        for (String d : DOMAINS) {
             noClasses().that().resideInAPackage(base(d) + ".application..")
-                .should().dependOnClassesThat().resideInAnyPackage(
-                    base(d) + ".adapter..",
-                    "org.springframework.kafka..", "org.springframework.jdbc..", "org.springframework.web..")
+                .should().dependOnClassesThat().resideInAnyPackage(concat(JSON_LIBRARIES,
+                    "dev.cockpit.api..adapter..",
+                    "org.springframework.kafka..", "org.springframework.jdbc..", "org.springframework.web..",
+                    "org.apache.kafka.."))
                 .check(classes);
         }
     }
 
     @ArchTest
-    static void les_adaptateurs_d_entree_et_de_sortie_s_ignorent(JavaClasses classes) {
-        for (String d : DONE) {
+    static void applicationNotifiesBrowsersOnlyThroughTheChangeNotifierPort(JavaClasses classes) {
+        for (String d : DOMAINS) {
+            noClasses().that().resideInAPackage(base(d) + ".application..")
+                .should().dependOnClassesThat().resideInAPackage(LIVE)
+                .check(classes);
+        }
+    }
+
+    @ArchTest
+    static void inboundAndOutboundAdaptersIgnoreEachOther(JavaClasses classes) {
+        for (String d : DOMAINS) {
             noClasses().that().resideInAPackage(base(d) + ".adapter.in..")
                 .should().dependOnClassesThat().resideInAPackage(base(d) + ".adapter.out..")
                 .check(classes);
@@ -50,5 +70,25 @@ class HexagonalArchitectureTest {
                 .should().dependOnClassesThat().resideInAPackage(base(d) + ".adapter.in..")
                 .check(classes);
         }
+    }
+
+    @ArchTest
+    static void aDomainNeverReachesIntoAnotherDomainsAdapters(JavaClasses classes) {
+        for (String d : DOMAINS) {
+            for (String other : DOMAINS) {
+                if (other.equals(d)) continue;
+                noClasses().that().resideInAPackage(base(d) + "..")
+                    .should().dependOnClassesThat().resideInAPackage(base(other) + ".adapter..")
+                    .check(classes);
+            }
+        }
+    }
+
+    @ArchTest
+    static void sharedTypesArePlainJava(JavaClasses classes) {
+        noClasses().that().resideInAPackage(SHARED)
+            .should().dependOnClassesThat().resideInAnyPackage(concat(JSON_LIBRARIES,
+                "org.springframework..", "org.apache.kafka..", "jakarta..", "dev.cockpit.api..adapter.."))
+            .check(classes);
     }
 }

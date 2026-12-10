@@ -17,22 +17,22 @@ class ConflictsTest {
     private static final Conflicts.Slot HIS_DENTIST = new Conflicts.Slot("toi", "AGENDA", "Dentiste", at(15, 30), at(17, 0));
 
     @Test
-    void deuxIndisponibilitesEnMemeTempsALaMaison() {
+    void twoUnavailabilitiesAtOnceWhileBothAtHome() {
         List<Conflicts.Conflict> conflicts = Conflicts.detect(List.of(HER_CALL, HIS_CALL), true);
 
         assertThat(conflicts).hasSize(1);
         assertThat(conflicts.get(0).rule()).isEqualTo("BUREAU");
-        assertThat(conflicts.get(0).start()).isEqualTo(at(14, 30));      // le chevauchement, pas plus
+        assertThat(conflicts.get(0).start()).isEqualTo(at(14, 30));
         assertThat(conflicts.get(0).end()).isEqualTo(at(15, 0));
     }
 
     @Test
-    void pasDeConflitDeBureauSiLUnDesDeuxEstAuBureau() {
+    void noHomeOfficeConflictIfOneIsAtTheOffice() {
         assertThat(Conflicts.detect(List.of(HER_CALL, HIS_CALL), false)).isEmpty();
     }
 
     @Test
-    void unRendezVousPendantUneIndisponibilite() {
+    void appointmentDuringAnUnavailability() {
         List<Conflicts.Conflict> conflicts = Conflicts.detect(List.of(HIS_CALL, HIS_DENTIST), false);
 
         assertThat(conflicts).extracting(Conflicts.Conflict::rule).containsExactly("AGENDA");
@@ -40,7 +40,7 @@ class ConflictsTest {
     }
 
     @Test
-    void desPlagesQuiSeSuiventNeSontPasEnConflit() {
+    void backToBackSlotsDoNotConflict() {
         var after = new Conflicts.Slot("toi", "INDISPO", "", at(15, 0), at(16, 0));
         assertThat(Conflicts.detect(List.of(HER_CALL, after), true)).isEmpty();
     }

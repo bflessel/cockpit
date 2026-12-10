@@ -1,35 +1,39 @@
 package dev.cockpit.api.tasks.application;
 
+import dev.cockpit.api.shared.ChangeNotifier;
 import dev.cockpit.api.tasks.application.port.TaskStore;
-import dev.cockpit.api.tasks.domain.InvalidEventException;
 import dev.cockpit.api.tasks.domain.Task;
+import dev.cockpit.api.tasks.domain.TaskCompleted;
+import dev.cockpit.api.tasks.domain.TaskCreated;
 import dev.cockpit.api.tasks.domain.TaskEvent;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
-/** Cas d'usage : tenir l'état des tâches à jour à partir des événements, et le lire. */
 @Service
 public class TaskProjection {
 
-    private final TaskStore store;
+    static final String LIVE_TOPIC = "tasks";
 
-    public TaskProjection(TaskStore store) {
+    private final TaskStore store;
+    private final ChangeNotifier notifier;
+
+    public TaskProjection(TaskStore store, ChangeNotifier notifier) {
         this.store = store;
+        this.notifier = notifier;
     }
 
-    /** Applique un événement une seule fois. Renvoie false s'il avait déjà été traité. */
     @Transactional
-    public boolean apply(TaskEvent event) {
-        if (!store.markProcessed(event.eventId())) {
+    public boolean applyOnce(TaskEvent event) {
+        if (!store.markProcessedIfNew(event.eventId())) {
             return false;
         }
-        switch (event.type()) {
-            case "CREATED" -> store.create(event);
-            case "COMPLETED" -> store.complete(event.taskId(), event.occurredAt());
-            default -> throw new InvalidEventException("Type d'événement inconnu : " + event.type());
+        switch (event) {
+            case TaskCreated created -> store.create(created);
+            case TaskCompleted(_, var taskId, _, var completedAt) -> store.complete(taskId, completedAt);
         }
+        notifier.changed(LIVE_TOPIC);
         return true;
     }
 
