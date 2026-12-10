@@ -2,7 +2,7 @@ package dev.cockpit.api.tasks.adapter.out.jdbc;
 
 import dev.cockpit.api.tasks.application.port.TaskStore;
 import dev.cockpit.api.tasks.domain.Task;
-import dev.cockpit.api.tasks.domain.TaskEvent;
+import dev.cockpit.api.tasks.domain.TaskCreated;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -12,7 +12,6 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
-/** Adaptateur de sortie : l'état des tâches dans PostgreSQL. */
 @Repository
 class JdbcTaskStore implements TaskStore {
 
@@ -23,14 +22,14 @@ class JdbcTaskStore implements TaskStore {
     }
 
     @Override
-    public boolean markProcessed(UUID eventId) {
+    public boolean markProcessedIfNew(UUID eventId) {
         return jdbc.sql("insert into processed_events (event_id) values (:id) on conflict (event_id) do nothing")
             .param("id", eventId)
             .update() == 1;
     }
 
     @Override
-    public void create(TaskEvent created) {
+    public void create(TaskCreated created) {
         jdbc.sql("""
                 insert into tasks (id, title, assignee, due_date, created_by, created_at)
                 values (:id, :title, :assignee, :dueDate, :actor, :at)

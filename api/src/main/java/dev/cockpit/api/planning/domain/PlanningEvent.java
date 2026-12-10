@@ -4,16 +4,19 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
 
-public record PlanningEvent(UUID eventId, String type, String person, LocalDate day, String place,
-                            UUID unavailabilityId, Instant start, Instant end) {
+public sealed interface PlanningEvent permits PresenceSet, UnavailabilityAdded {
 
-    public static final String TOPIC = "cockpit.planning";
+    String TOPIC = "cockpit.planning";
 
-    public static PlanningEvent presence(String person, LocalDate day, String place) {
-        return new PlanningEvent(UUID.randomUUID(), "PRESENCE_SET", person, day, place, null, null, null);
+    UUID eventId();
+
+    String person();
+
+    static PresenceSet presence(String person, LocalDate day, String place) {
+        return new PresenceSet(UUID.randomUUID(), person, day, place);
     }
 
-    public static PlanningEvent unavailable(String person, LocalDate day, Instant start, Instant end) {
-        return new PlanningEvent(UUID.randomUUID(), "UNAVAILABLE_ADDED", person, day, null, UUID.randomUUID(), start, end);
+    static UnavailabilityAdded unavailable(String person, LocalDate day, Instant start, Instant end) {
+        return new UnavailabilityAdded(UUID.randomUUID(), person, day, UUID.randomUUID(), start, end);
     }
 }

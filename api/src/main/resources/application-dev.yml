@@ -1,4 +1,3 @@
-# Profil de développement : SPRING_PROFILES_ACTIVE=dev. Deux comptes, mot de passe « cockpit ».
 cockpit:
   users:
     - username: toi

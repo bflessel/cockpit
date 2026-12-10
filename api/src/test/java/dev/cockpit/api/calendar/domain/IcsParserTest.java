@@ -29,7 +29,7 @@ class IcsParserTest {
     }
 
     @Test
-    void litLesRendezVousEtIgnoreCeuxQuiSontInutilisables() {
+    void readsEntriesAndIgnoresUnusableOnes() {
         var entries = parse("""
                 BEGIN:VEVENT
                 UID:a1@google.com
@@ -41,23 +41,23 @@ class IcsParserTest {
                 UID:a2
                 DTSTART;VALUE=DATE:20261205
                 DTEND;VALUE=DATE:20261206
-                SUMMARY:Week-end à Lyon
+                SUMMARY:Weekend in Lyon
                 END:VEVENT
                 BEGIN:VEVENT
-                SUMMARY:Sans identifiant, donc ignoré
+                SUMMARY:No UID so ignored
                 DTSTART:20261204T170000Z
                 END:VEVENT
                 """);
 
         assertThat(entries).hasSize(2);
-        assertThat(entries.get(0).uid()).isEqualTo("a1@google.com");           // non récurrent : l'UID tel quel
+        assertThat(entries.get(0).uid()).isEqualTo("a1@google.com");
         assertThat(entries.get(0).summary()).isEqualTo("Dentiste");
-        assertThat(entries.get(0).start()).isEqualTo(Instant.parse("2026-12-03T17:00:00Z"));   // 18h à Paris
+        assertThat(entries.get(0).start()).isEqualTo(Instant.parse("2026-12-03T17:00:00Z"));
         assertThat(entries.get(1).allDay()).isTrue();
     }
 
     @Test
-    void ignoreCeQuiEstHorsDeLaFenetre() {
+    void ignoresWhatIsOutsideTheWindow() {
         var entries = parse("""
                 BEGIN:VEVENT
                 UID:vieux
@@ -70,8 +70,8 @@ class IcsParserTest {
     }
 
     @Test
-    void unRendezVousHebdomadaireCommenceIlYALongtempsApparaitChaqueSemaine() {
-        // Le cas qui faisait disparaître le sport : la première occurrence est en 2025, hors de la fenêtre.
+    void weeklyEntryStartedLongAgoAppearsEveryWeek() {
+
         var entries = parse("""
                 BEGIN:VEVENT
                 UID:sport
@@ -92,7 +92,7 @@ class IcsParserTest {
     }
 
     @Test
-    void gardeLHeureLocaleAuChangementDHeure() {
+    void keepsLocalTimeAcrossDaylightSavingChange() {
         var entries = parse("""
                 BEGIN:VEVENT
                 UID:cours
@@ -104,13 +104,13 @@ class IcsParserTest {
                 """);
 
         assertThat(entries).extracting(e -> e.start().atZone(PARIS).toLocalTime())
-                .containsExactly(LocalTime.of(18, 0), LocalTime.of(18, 0));         // avant et après le 28 mars
+                .containsExactly(LocalTime.of(18, 0), LocalTime.of(18, 0));
         assertThat(entries.get(0).start()).isEqualTo(Instant.parse("2027-03-22T17:00:00Z"));
         assertThat(entries.get(1).start()).isEqualTo(Instant.parse("2027-03-29T16:00:00Z"));
     }
 
     @Test
-    void plusieursJoursParSemaineUnIntervalleEtUneDateDeFin() {
+    void severalDaysPerWeekWithIntervalAndEndDate() {
         var entries = parse("""
                 BEGIN:VEVENT
                 UID:garde
@@ -127,7 +127,7 @@ class IcsParserTest {
     }
 
     @Test
-    void lesDatesExcluesEtLesOccurrencesDeplaceesOuAnnulees() {
+    void excludedDatesAndMovedOrCancelledOccurrences() {
         var entries = parse("""
                 BEGIN:VEVENT
                 UID:yoga
@@ -142,7 +142,7 @@ class IcsParserTest {
                 RECURRENCE-ID;TZID=Europe/Paris:20261216T120000
                 DTSTART;TZID=Europe/Paris:20261217T180000
                 DTEND;TZID=Europe/Paris:20261217T190000
-                SUMMARY:Yoga (décalé)
+                SUMMARY:Yoga (moved)
                 END:VEVENT
                 BEGIN:VEVENT
                 UID:yoga
@@ -153,14 +153,14 @@ class IcsParserTest {
                 END:VEVENT
                 """);
 
-        assertThat(entries).extracting(IcsParser.Entry::summary).containsExactly("Yoga", "Yoga (décalé)");
+        assertThat(entries).extracting(IcsParser.Entry::summary).containsExactly("Yoga", "Yoga (moved)");
         assertThat(days(entries)).containsExactly(LocalDate.of(2026, 12, 2), LocalDate.of(2026, 12, 17));
-        // L'occurrence déplacée garde l'identifiant de celle qu'elle remplace : la projection la met à jour.
+
         assertThat(entries.get(1).uid()).isEqualTo("yoga#" + Instant.parse("2026-12-16T11:00:00Z"));
     }
 
     @Test
-    void mensuelParRangDuJourEtParQuantieme() {
+    void monthlyByWeekdayRankAndByDayOfMonth() {
         var secondThursday = parse("""
                 BEGIN:VEVENT
                 UID:club
@@ -190,13 +190,13 @@ class IcsParserTest {
                 SUMMARY:Loyer
                 END:VEVENT
                 """);
-        // Pas de 31 février ni de 31 avril : ces mois-là sont sautés.
+
         assertThat(days(the31st)).containsExactly(
                 LocalDate.of(2026, 12, 31), LocalDate.of(2027, 1, 31), LocalDate.of(2027, 3, 31));
     }
 
     @Test
-    void dernierJourOuvreDuMoisAvecBySetPos() {
+    void lastWorkingDayOfMonthWithBySetPos() {
         var entries = parse("""
                 BEGIN:VEVENT
                 UID:compta
@@ -210,14 +210,14 @@ class IcsParserTest {
     }
 
     @Test
-    void unAnniversaireRevientChaqueAnnee() {
+    void birthdayComesBackEveryYear() {
         var entries = parse("""
                 BEGIN:VEVENT
                 UID:anniv
                 DTSTART;VALUE=DATE:19900315
                 DTEND;VALUE=DATE:19900316
                 RRULE:FREQ=YEARLY
-                SUMMARY:Anniversaire de Léa
+                SUMMARY:Lea birthday
                 END:VEVENT
                 """);
 
@@ -229,7 +229,7 @@ class IcsParserTest {
     }
 
     @Test
-    void lesAlarmesNeRemplacentPasLesProprietesDuRendezVousEtDateTimeNEstPasUneJourneeEntiere() {
+    void alarmsDoNotOverrideEntryPropertiesAndDateTimeValueIsNotAllDay() {
         var entries = parse("""
                 BEGIN:VEVENT
                 DTSTART;VALUE=DATE-TIME:20261203T180000
@@ -240,7 +240,7 @@ class IcsParserTest {
                 DESCRIPTION:Rappel
                 END:VALARM
                 UID:vrai-uid
-                SUMMARY:Théâtre
+                SUMMARY:Theatre
                 END:VEVENT
                 """);
 
@@ -252,13 +252,13 @@ class IcsParserTest {
     }
 
     @Test
-    void unRendezVousAnnuleNApparaitPas() {
+    void cancelledEntryDoesNotAppear() {
         var entries = parse("""
                 BEGIN:VEVENT
                 UID:annule
                 DTSTART:20261204T170000Z
                 STATUS:CANCELLED
-                SUMMARY:Annulé
+                SUMMARY:Cancelled
                 END:VEVENT
                 """);
 
@@ -266,7 +266,7 @@ class IcsParserTest {
     }
 
     @Test
-    void lesDureesEnSemaines() {
+    void durationsInWeeks() {
         assertThat(IcsParser.parseDuration("P1W")).hasDays(7);
         assertThat(IcsParser.parseDuration("PT1H30M")).hasMinutes(90);
     }

@@ -1,7 +1,7 @@
 package dev.cockpit.api.activity.adapter.in.web;
 
-import dev.cockpit.api.activity.adapter.in.kafka.ActivityFeed;
-
+import dev.cockpit.api.activity.application.ActivityFeed;
+import dev.cockpit.api.activity.domain.ActivityLine;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -17,7 +17,7 @@ class ActivityController {
     }
 
     @GetMapping("/api/activity")
-    List<ActivityFeed.Line> activity() {
+    List<ActivityLine> activity() {
         return feed.latest();
     }
 }

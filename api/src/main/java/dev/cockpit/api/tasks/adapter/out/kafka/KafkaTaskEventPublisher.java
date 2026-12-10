@@ -8,9 +8,10 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.util.concurrent.TimeUnit;
 
-/** Adaptateur de sortie : publie les événements des tâches dans Kafka. */
 @Component
 class KafkaTaskEventPublisher implements TaskEventPublisher {
+
+    private static final int ACKNOWLEDGEMENT_TIMEOUT_SECONDS = 5;
 
     private final KafkaTemplate<String, String> kafka;
     private final JsonMapper json;
@@ -21,13 +22,13 @@ class KafkaTaskEventPublisher implements TaskEventPublisher {
     }
 
     @Override
-    public void publish(TaskEvent event) {
+    public void publishAndWaitForAcknowledgement(TaskEvent event) {
+        String keepsEventsOfOneTaskInOrder = event.taskId().toString();
         try {
-            // Clé = identifiant de la tâche : tous ses événements vont dans la même partition, dans l'ordre.
-            kafka.send(TaskEvent.TOPIC, event.taskId().toString(), json.writeValueAsString(event))
-                 .get(5, TimeUnit.SECONDS);
+            kafka.send(TaskEvent.TOPIC, keepsEventsOfOneTaskInOrder, json.writeValueAsString(event))
+                 .get(ACKNOWLEDGEMENT_TIMEOUT_SECONDS, TimeUnit.SECONDS);
         } catch (Exception e) {
-            throw new IllegalStateException("Kafka n'a pas confirmé l'événement " + event.eventId(), e);
+            throw new IllegalStateException("Kafka did not acknowledge event " + event.eventId(), e);
         }
     }
 }

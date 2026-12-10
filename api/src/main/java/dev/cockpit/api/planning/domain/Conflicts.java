@@ -4,13 +4,13 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Détection des conflits d'une journée. Fonction pure : des données en entrée, des conflits en sortie,
- * aucune base ni Kafka. C'est ce qui la rend testable en une milliseconde.
- */
 public final class Conflicts {
 
-    /** Une plage de temps d'une personne. kind vaut "INDISPO" ou "AGENDA". */
+    public static final String UNAVAILABLE = "INDISPO";
+    public static final String CALENDAR = "AGENDA";
+    static final String SINGLE_HOME_OFFICE_RULE = "BUREAU";
+    static final String UNAVAILABLE_DURING_APPOINTMENT_RULE = "AGENDA";
+
     public record Slot(String person, String kind, String label, Instant start, Instant end) {
         boolean overlaps(Slot other) {
             return start.isBefore(other.end) && other.start.isBefore(end);
@@ -21,33 +21,35 @@ public final class Conflicts {
 
     private Conflicts() {}
 
-    /**
-     * @param slots      toutes les plages de la journée, des deux personnes
-     * @param bothAtHome vrai si les deux télétravaillent ce jour-là
-     */
-    public static List<Conflict> detect(List<Slot> slots, boolean bothAtHome) {
+    public static List<Conflict> detect(List<Slot> slots, boolean bothWorkFromHome) {
         List<Conflict> conflicts = new ArrayList<>();
         for (int i = 0; i < slots.size(); i++) {
             for (int j = i + 1; j < slots.size(); j++) {
                 Slot a = slots.get(i), b = slots.get(j);
                 if (!a.overlaps(b)) continue;
-                Instant start = a.start().isAfter(b.start()) ? a.start() : b.start();
-                Instant end = a.end().isBefore(b.end()) ? a.end() : b.end();
+                Instant overlapStart = a.start().isAfter(b.start()) ? a.start() : b.start();
+                Instant overlapEnd = a.end().isBefore(b.end()) ? a.end() : b.end();
 
-                // Règle 1 : deux indisponibilités en même temps, à la maison tous les deux : un seul bureau.
-                if (bothAtHome && !a.person().equals(b.person())
-                        && a.kind().equals("INDISPO") && b.kind().equals("INDISPO")) {
-                    conflicts.add(new Conflict("BUREAU",
-                            "Vous êtes tous les deux pris en même temps à la maison", start, end));
+                if (bothWorkFromHome && bothUnavailableAtOnce(a, b)) {
+                    conflicts.add(new Conflict(SINGLE_HOME_OFFICE_RULE,
+                            "Vous êtes tous les deux pris en même temps à la maison", overlapStart, overlapEnd));
                 }
-                // Règle 2 : la même personne a un rendez-vous d'agenda pendant une indisponibilité.
-                if (a.person().equals(b.person()) && !a.kind().equals(b.kind())) {
-                    Slot agenda = a.kind().equals("AGENDA") ? a : b;
-                    conflicts.add(new Conflict("AGENDA",
-                            agenda.person() + " n'est pas disponible pour « " + agenda.label() + " »", start, end));
+                if (appointmentDuringOwnUnavailability(a, b)) {
+                    Slot appointment = a.kind().equals(CALENDAR) ? a : b;
+                    conflicts.add(new Conflict(UNAVAILABLE_DURING_APPOINTMENT_RULE,
+                            appointment.person() + " n'est pas disponible pour « " + appointment.label() + " »",
+                            overlapStart, overlapEnd));
                 }
             }
         }
         return conflicts;
+    }
+
+    private static boolean bothUnavailableAtOnce(Slot a, Slot b) {
+        return !a.person().equals(b.person()) && a.kind().equals(UNAVAILABLE) && b.kind().equals(UNAVAILABLE);
+    }
+
+    private static boolean appointmentDuringOwnUnavailability(Slot a, Slot b) {
+        return a.person().equals(b.person()) && !a.kind().equals(b.kind());
     }
 }

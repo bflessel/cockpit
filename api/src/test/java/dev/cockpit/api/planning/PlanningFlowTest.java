@@ -22,7 +22,7 @@ class PlanningFlowTest extends IntegrationTest {
     @Autowired JdbcClient jdbc;
 
     @Test
-    void laPresenceEtLesIndisponibilitesArriventEnBaseEtProduisentLeConflitDuBureau() {
+    void presenceAndUnavailabilitiesReachTheDatabaseAndProduceTheHomeOfficeConflict() {
         LocalDate day = LocalDate.now().plusDays(5);
         commands.setPresence("toi", day, "MAISON");
         commands.setPresence("elle", day, "MAISON");
@@ -36,7 +36,7 @@ class PlanningFlowTest extends IntegrationTest {
     }
 
     @Test
-    void changerDAvisSurSaPresenceRemplaceLAncienneValeur() {
+    void changingOnesPresenceReplacesThePreviousValue() {
         LocalDate day = LocalDate.now().plusDays(6);
         commands.setPresence("toi", day, "MAISON");
         commands.setPresence("toi", day, "BUREAU");
@@ -47,7 +47,7 @@ class PlanningFlowTest extends IntegrationTest {
     }
 
     @Test
-    void unEvenementInvalideNeBloquePasLesSuivants() {
+    void invalidEventDoesNotBlockTheNextOnes() {
         LocalDate day = LocalDate.now().plusDays(7);
         template.send(PlanningEvent.TOPIC, "toi", "{\"eventId\":\"6a1c3f1e-0000-0000-0000-000000000001\",\"type\":\"PRESENCE_SET\",\"person\":\"toi\",\"day\":\"" + day + "\",\"place\":\"PLAGE\"}").join();
         commands.setPresence("toi", day, "ABSENT");

@@ -15,11 +15,11 @@ class LiveHubTest extends IntegrationTest {
     @Autowired LiveHub hub;
 
     @Test
-    void unSignalEnvoyeParUnAutreReplicaArriveIci() throws Exception {
+    void signalSentByAnotherReplicaArrivesHere() throws Exception {
         await().atMost(Duration.ofSeconds(10)).until(hub::isRunning);
         long before = hub.received();
 
-        // Un autre replica, c'est une autre connexion à la même base : on la simule.
+
         try (var other = DriverManager.getConnection(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
              var st = other.createStatement()) {
             await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> {
@@ -30,7 +30,7 @@ class LiveHubTest extends IntegrationTest {
     }
 
     @Test
-    void unSignalEnvoyeDansUneTransactionAnnuleeNePartPas() throws Exception {
+    void signalSentInARolledBackTransactionIsNeverDelivered() throws Exception {
         await().atMost(Duration.ofSeconds(10)).until(hub::isRunning);
         try (var other = DriverManager.getConnection(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
              var st = other.createStatement()) {

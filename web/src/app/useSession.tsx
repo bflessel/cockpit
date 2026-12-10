@@ -1,25 +1,31 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { getOne, send, sendForm } from "../shared/api";
 
 export type Me = { username: string; people: string[] };
 export type Session = { status: "loading" } | { status: "anonymous" } | { status: "signedIn"; me: Me };
 
-/** Qui est connecté, et comment entrer ou sortir. */
+async function fetchCurrentSession(): Promise<Session> {
+    const me = await getOne<Me>("/api/me");
+    return me ? { status: "signedIn", me } : { status: "anonymous" };
+}
+
 export function useSession() {
     const [session, setSession] = useState<Session>({ status: "loading" });
 
-    const refresh = useCallback(async () => {
-        const me = await getOne<Me>("/api/me");
-        setSession(me ? { status: "signedIn", me } : { status: "anonymous" });
-    }, []);
     useEffect(() => {
-        refresh();
-    }, [refresh]);
+        let stillMounted = true;
+        fetchCurrentSession().then((current) => {
+            if (stillMounted) setSession(current);
+        });
+        return () => {
+            stillMounted = false;
+        };
+    }, []);
 
     const signIn = async (form: FormData) => {
-        const ok = await sendForm("/api/login", form);
-        if (ok) await refresh();
-        return ok;
+        const accepted = await sendForm("/api/login", form);
+        if (accepted) setSession(await fetchCurrentSession());
+        return accepted;
     };
     const signOut = async () => {
         await send("/api/logout");

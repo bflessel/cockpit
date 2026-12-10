@@ -1,7 +1,7 @@
 import {type FormEvent, useState } from "react";
 
 type Proposal = {
-    kind: "TACHE" | "INDISPONIBILITE"; title: string; date: string;
+    kind: "TASK" | "UNAVAILABILITY"; title: string; date: string;
     start: string | null; end: string | null; assignee: string; understood: boolean;
 };
 type Result = { proposal: Proposal | null; problems: string[] };
@@ -41,7 +41,7 @@ export default function Capture() {
             {p && result!.problems.length === 0 && (
                 <div>
                     <p>
-                        <strong>{p.kind === "TACHE" ? "Tâche" : "Indisponibilité"}</strong> : {p.title}, pour {p.assignee}, le{" "}
+                        <strong>{p.kind === "TASK" ? "Tâche" : "Indisponibilité"}</strong> : {p.title}, pour {p.assignee}, le{" "}
                         {new Date(p.date).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })}
                         {p.start && " de " + p.start.slice(0, 5)}{p.end && " à " + p.end.slice(0, 5)}
                     </p>

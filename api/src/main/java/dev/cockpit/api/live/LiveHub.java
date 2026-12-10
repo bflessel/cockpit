@@ -1,5 +1,6 @@
 package dev.cockpit.api.live;
 
+import dev.cockpit.api.shared.ChangeNotifier;
 import org.postgresql.PGConnection;
 import org.postgresql.PGNotification;
 import org.slf4j.Logger;
@@ -17,18 +18,14 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicLong;
 
-/**
- * Prévient les navigateurs qu'une liste a changé.
- * <p>
- * Le signal passe par PostgreSQL (NOTIFY / LISTEN) et pas par la mémoire : avec plusieurs replicas, l'événement
- * Kafka n'est consommé que par l'un d'eux, alors que les navigateurs sont connectés à tous. Chaque replica écoute
- * le canal et relaie à ses propres navigateurs. Envoyé dans une transaction, le signal ne part qu'au commit :
- * un navigateur ne recharge jamais avant que la donnée soit visible.
- */
 @Component
-public class LiveHub implements SmartLifecycle {
+public class LiveHub implements ChangeNotifier, SmartLifecycle {
 
     static final String CHANNEL = "cockpit_live";
+    private static final String EVERYTHING_CHANGED = "all";
+    private static final long NO_SERVER_SIDE_TIMEOUT = 0L;
+    private static final int NOTIFICATION_POLL_MILLIS = 5_000;
+    private static final long RECONNECT_DELAY_MILLIS = 2_000;
     private static final Logger log = LoggerFactory.getLogger(LiveHub.class);
 
     private final List<SseEmitter> emitters = new CopyOnWriteArrayList<>();
@@ -44,7 +41,7 @@ public class LiveHub implements SmartLifecycle {
     }
 
     public SseEmitter connect() {
-        SseEmitter emitter = new SseEmitter(0L);          // pas de délai d'expiration côté serveur
+        SseEmitter emitter = new SseEmitter(NO_SERVER_SIDE_TIMEOUT);
         emitters.add(emitter);
         emitter.onCompletion(() -> emitters.remove(emitter));
         emitter.onTimeout(() -> emitters.remove(emitter));
@@ -52,41 +49,42 @@ public class LiveHub implements SmartLifecycle {
         return emitter;
     }
 
-    /** Signale à tous les replicas que « topic » a changé. Dans une transaction : au moment du commit. */
-    public void broadcast(String topic) {
+    @Override
+    public void changed(String topic) {
+        notifyEveryReplicaWhenTransactionCommits(topic);
+    }
+
+    private void notifyEveryReplicaWhenTransactionCommits(String topic) {
         jdbc.sql("select pg_notify('" + CHANNEL + "', :topic)").param("topic", topic).query().listOfRows();
     }
 
-    /** Nombre de signaux reçus par ce replica depuis son démarrage. */
     long received() {
         return received.get();
     }
 
-    /** Un commentaire toutes les 25 s : sans trafic, les proxys (Traefik, nginx) coupent la connexion. */
     @Scheduled(fixedRate = 25_000)
-    void heartbeat() {
+    void keepIdleConnectionsOpenThroughProxies() {
         for (SseEmitter emitter : emitters) {
             try {
                 emitter.send(SseEmitter.event().comment("ping"));
-            } catch (Exception e) {
+            } catch (Exception closedBrowser) {
                 emitters.remove(emitter);
             }
         }
     }
 
-    private void relay(String topic) {
+    private void relayToConnectedBrowsers(String topic) {
         received.incrementAndGet();
         for (SseEmitter emitter : emitters) {
             try {
                 emitter.send(SseEmitter.event().name("changed").data(topic));
-            } catch (Exception e) {
-                emitters.remove(emitter);                  // navigateur fermé
+            } catch (Exception closedBrowser) {
+                emitters.remove(emitter);
             }
         }
     }
 
-    /** Une connexion dédiée qui écoute le canal. Si elle tombe, on se reconnecte et on fait tout recharger. */
-    private void listen() {
+    private void listenUntilStopped() {
         boolean firstConnection = true;
         while (running) {
             try (Connection connection = dataSource.getConnection()) {
@@ -94,19 +92,20 @@ public class LiveHub implements SmartLifecycle {
                 try (Statement st = connection.createStatement()) {
                     st.execute("LISTEN " + CHANNEL);
                 }
-                if (!firstConnection) relay("all");        // des signaux ont pu être perdus pendant la coupure
+                boolean signalsMayHaveBeenLostWhileDisconnected = !firstConnection;
+                if (signalsMayHaveBeenLostWhileDisconnected) relayToConnectedBrowsers(EVERYTHING_CHANGED);
                 firstConnection = false;
                 PGConnection pg = connection.unwrap(PGConnection.class);
                 while (running) {
-                    PGNotification[] notifications = pg.getNotifications(5_000);
+                    PGNotification[] notifications = pg.getNotifications(NOTIFICATION_POLL_MILLIS);
                     if (notifications == null) continue;
-                    for (PGNotification n : notifications) relay(n.getParameter());
+                    for (PGNotification n : notifications) relayToConnectedBrowsers(n.getParameter());
                 }
             } catch (Exception e) {
                 if (!running) return;
-                log.warn("Écoute du canal {} interrompue : {}. Nouvel essai dans 2 s.", CHANNEL, e.getMessage());
+                log.warn("Listening on channel {} interrupted: {}. Retrying in 2 s.", CHANNEL, e.getMessage());
                 try {
-                    Thread.sleep(2_000);
+                    Thread.sleep(RECONNECT_DELAY_MILLIS);
                 } catch (InterruptedException interrupted) {
                     return;
                 }
@@ -117,7 +116,7 @@ public class LiveHub implements SmartLifecycle {
     @Override
     public void start() {
         running = true;
-        listener = Thread.ofVirtual().name("live-listener").start(this::listen);
+        listener = Thread.ofVirtual().name("live-listener").start(this::listenUntilStopped);
     }
 
     @Override

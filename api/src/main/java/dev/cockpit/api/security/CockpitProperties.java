@@ -9,7 +9,6 @@ public record CockpitProperties(List<Person> users, List<Feed> calendars) {
 
     public record Person(String username, String passwordHash, String displayName) {}
 
-    /** Un agenda à importer : son propriétaire et son lien d'abonnement secret. */
     public record Feed(String owner, String url) {}
 
     public List<Person> users() {
